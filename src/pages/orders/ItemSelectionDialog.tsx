@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SHADING_LABELS } from '../../lib/statusHelpers'
+import { fmt, SHADING_LABELS } from '../../lib/statusHelpers'
 
 export interface SelectableItem {
   id: string
@@ -8,14 +8,14 @@ export interface SelectableItem {
   subtype?: string
   width_m?: string
   fabric_color?: string
-  price: number
+  price: number | null
   for_execution: boolean
 }
 
 interface ItemSelectionDialogProps {
   open: boolean
   items: SelectableItem[]
-  orderTotal: number
+  orderTotal: number | null
   stage: 'agent' | 'office'
   onConfirm: (selectedIds: Set<string>) => void
   onClose: () => void
@@ -57,11 +57,10 @@ export default function ItemSelectionDialog({
   const selectAll = () => setSelected(new Set(items.map(i => i.id)))
   const clearAll = () => setSelected(new Set())
 
-  const selectedTotal = items
-    .filter(i => selected.has(i.id))
-    .reduce((s, i) => s + (i.price || 0), 0)
+  const selectedTotal = items.filter(i => selected.has(i.id))
+    .reduce<number | null>((sum, item) => sum == null || item.price == null ? null : sum + item.price, 0)
 
-  const overBudget = selectedTotal > orderTotal
+  const overBudget = selectedTotal != null && orderTotal != null && selectedTotal > orderTotal
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">
@@ -106,7 +105,7 @@ export default function ItemSelectionDialog({
                     )}
                   </span>
                 </span>
-                <span className="text-slate-500">₪{(item.price || 0).toLocaleString()}</span>
+                <span className="text-slate-500">{fmt(item.price)}</span>
               </label>
             ))
           )}
@@ -114,13 +113,13 @@ export default function ItemSelectionDialog({
 
         <div className="flex items-center justify-between text-sm font-medium mb-2">
           <span>סה״כ נבחר</span>
-          <span>₪{selectedTotal.toLocaleString()}</span>
+          <span>{fmt(selectedTotal)}</span>
         </div>
 
         {overBudget && (
           <div className="rounded-lg border border-orange-300 bg-orange-50 text-orange-800 text-xs px-3 py-2 mb-3">
-            סכום הפריטים הנבחרים (₪{selectedTotal.toLocaleString()}) גבוה מסכום ההזמנה
-            (₪{orderTotal.toLocaleString()}). ניתן להמשיך בכל זאת.
+            סכום הפריטים הנבחרים ({fmt(selectedTotal)}) גבוה מסכום ההזמנה
+            ({fmt(orderTotal)}). ניתן להמשיך בכל זאת.
           </div>
         )}
 

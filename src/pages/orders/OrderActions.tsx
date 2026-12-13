@@ -14,10 +14,10 @@ export interface ActionOrder {
   customer_name_snapshot: string
   phone_snapshot: string
   address_snapshot: string
-  items_total: number
-  installation_fee: number
-  discount: number
-  final_total: number
+  items_total: number | null
+  installation_fee: number | null
+  discount: number | null
+  final_total: number | null
   send_email: string | null
   signature_name: string | null
   signature_url: string | null
@@ -40,7 +40,7 @@ export interface ActionOrder {
     mount_type?: string
     mechanism_side?: string
     color_fabric_text?: string
-    price: number
+    price: number | null
     for_execution: boolean
     item_status: string
     production_version: number
@@ -66,7 +66,7 @@ export default function OrderActions({
 
   const orderNum = order.order_number ?? 'טיוטה'
   const paid = (order.payments ?? []).reduce((s, p) => s + p.amount, 0)
-  const remaining = order.final_total - paid
+  const remaining = order.final_total == null ? null : order.final_total - paid
 
   const stop = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation() }
 
@@ -136,7 +136,7 @@ ${paid > 0 ? `שולם: ${fmt(paid)}\nנשאר: ${fmt(remaining)}` : ''}
         <Pencil className={icon} />{!compact && <span className="text-xs">ערוך</span>}
       </button>
 
-      <button className={btn} title="הוספת תשלום"
+      <button className={btn} disabled={order.final_total == null} title={order.final_total == null ? 'סכום ההזמנה לא ידוע' : 'הוספת תשלום'}
               onClick={e => { stop(e); onPayment() }}>
         <Wallet className={icon} />{!compact && <span className="text-xs">תשלום</span>}
       </button>

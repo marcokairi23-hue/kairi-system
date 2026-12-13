@@ -37,7 +37,7 @@ export type V1OrderStatus = 'draft' | 'quote' | 'waiting_payment' | 'new_executi
 export interface OrderStatusInput {
   status?: string
   payment_approved?: boolean | null
-  final_total: number
+  final_total: number | null
   order_items?: ItemLike[]
   payments?: { amount: number; provider?: string | null }[]
 }
@@ -59,7 +59,7 @@ export function deriveV1OrderStatus(order: OrderStatusInput, submitted = true): 
   if (execution.every(i => i.item_status === 'ready')) return 'ready'
   const paid = (order.payments ?? []).reduce((sum, p) => sum + Number(p.amount), 0)
   // Allow only floating-point summation error, not a rounded-away outstanding amount.
-  const zeroBalance = Math.abs(order.final_total - paid) <= Number.EPSILON * Math.max(1, Math.abs(order.final_total), Math.abs(paid)) * ((order.payments?.length ?? 0) + 1)
+  const zeroBalance = order.final_total != null && Math.abs(order.final_total - paid) <= Number.EPSILON * Math.max(1, Math.abs(order.final_total), Math.abs(paid)) * ((order.payments?.length ?? 0) + 1)
   if (execution.every(i => i.item_status === 'done') && Number.isFinite(paid) && Number.isFinite(order.final_total) && zeroBalance) return 'completed'
   return 'in_execution'
 }
@@ -201,4 +201,5 @@ export function suggestOrderStatus(
 }
 
 // פורמט מחיר
-export const fmt = (n: number) => `₪${(n ?? 0).toLocaleString()}`
+export const fmt = (n: number | null | undefined) => `₪${(n ?? 0).toLocaleString()}`
+export const inputAmount = (value: string) => value.trim() === '' ? null : Number(value)

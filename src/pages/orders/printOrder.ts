@@ -1,4 +1,5 @@
 import { OrderForm, calcItemsTotal, calcRemaining } from './types'
+import { fmt, inputAmount } from '../../lib/statusHelpers'
 import { uid } from '../../lib/uid'
 
 const SHADING_LABELS: Record<string, string> = {
@@ -8,7 +9,7 @@ const SHADING_LABELS: Record<string, string> = {
 // בונה את מסמך ה-HTML של ההזמנה (בלי סקריפט הדפסה אוטומטית) — משמש גם את
 // printOrder (הדפסה בדפדפן) וגם את generateOrderPdf (צילום ל-PDF, ראו lib/generateOrderPdf.ts)
 export function buildOrderHtml(form: OrderForm, orderNumber: string | number, showPrices: boolean): string {
-  const itemsTotal = calcItemsTotal(form)
+  const itemsTotal = form.stored_items_total === undefined ? calcItemsTotal(form) : form.stored_items_total
   const remaining = calcRemaining(form)
   const title = showPrices ? 'הזמנה / הצעת מחיר' : 'הוראות עבודה'
 
@@ -24,7 +25,7 @@ export function buildOrderHtml(form: OrderForm, orderNumber: string | number, sh
       <td>${item.is_split ? 'כן' : 'לא'}</td>
       <td>${item.fabric_text}</td>
       <td>${item.for_execution ? '✓' : ''}</td>
-      ${showPrices ? `<td dir="ltr">${item.price ? Number(item.price).toLocaleString() + ' ₪' : ''}</td>` : ''}
+      ${showPrices ? `<td dir="ltr">${fmt(inputAmount(item.price))}</td>` : ''}
       <td>${item.notes}</td>
     </tr>`).join('')
 
@@ -39,7 +40,7 @@ export function buildOrderHtml(form: OrderForm, orderNumber: string | number, sh
       <td>${item.mechanism_side}</td>
       <td>${item.color_fabric_text}</td>
       <td>${item.for_execution ? '✓' : ''}</td>
-      ${showPrices ? `<td dir="ltr">${item.price ? Number(item.price).toLocaleString() + ' ₪' : ''}</td>` : ''}
+      ${showPrices ? `<td dir="ltr">${fmt(inputAmount(item.price))}</td>` : ''}
       <td>${item.notes}</td>
     </tr>`).join('')
 
@@ -53,12 +54,12 @@ export function buildOrderHtml(form: OrderForm, orderNumber: string | number, sh
   const priceSection = showPrices ? `
     <div class="price-section">
       <table class="price-table">
-        <tr><td>סה״כ פריטים לביצוע</td><td dir="ltr"><strong>${itemsTotal.toLocaleString()} ₪</strong></td></tr>
+        <tr><td>סה״כ פריטים לביצוע</td><td dir="ltr"><strong>${fmt(itemsTotal)}</strong></td></tr>
         ${form.discount ? `<tr><td>הנחה</td><td dir="ltr">- ${Number(form.discount).toLocaleString()} ₪</td></tr>` : ''}
-        ${form.installation_fee ? `<tr class="note-row"><td>התקנה (בנפרד — מול המתקין)</td><td dir="ltr">${Number(form.installation_fee).toLocaleString()} ₪</td></tr>` : ''}
-        <tr class="total-row"><td>סה״כ לתשלום</td><td dir="ltr">${Number(form.final_total || 0).toLocaleString()} ₪</td></tr>
+        ${form.installation_fee || form.stored_items_total !== undefined ? `<tr class="note-row"><td>התקנה (בנפרד — מול המתקין)</td><td dir="ltr">${fmt(inputAmount(form.installation_fee))}</td></tr>` : ''}
+        <tr class="total-row"><td>סה״כ לתשלום</td><td dir="ltr">${fmt(inputAmount(form.final_total))}</td></tr>
         ${form.paid_on_account ? `<tr><td>שולם על החשבון (${form.payment_method})</td><td dir="ltr">${Number(form.paid_on_account).toLocaleString()} ₪</td></tr>` : ''}
-        ${form.paid_on_account ? `<tr class="remaining-row"><td>נשאר לתשלום</td><td dir="ltr">${remaining.toLocaleString()} ₪</td></tr>` : ''}
+        ${form.paid_on_account ? `<tr class="remaining-row"><td>נשאר לתשלום</td><td dir="ltr">${fmt(form.final_total === '' ? null : remaining)}</td></tr>` : ''}
       </table>
     </div>` : `
     <div class="work-note">
@@ -208,9 +209,10 @@ export function buildFormFromOrder(order: {
   notes: string | null
   signature_name: string | null
   send_email: string | null
-  installation_fee: number
-  discount: number
-  final_total: number
+  items_total?: number | null
+  installation_fee: number | null
+  discount: number | null
+  final_total: number | null
   profiles?: { full_name: string }
   order_items?: Array<{
     id: string
@@ -227,7 +229,7 @@ export function buildFormFromOrder(order: {
     mount_type?: string
     mechanism_side?: string
     color_fabric_text?: string
-    price: number
+    price: number | null
     for_execution: boolean
     item_status: string
     notes?: string
@@ -251,7 +253,7 @@ export function buildFormFromOrder(order: {
       shtaif_cm: String(i.shtaif_cm ?? 10),
       is_split: i.is_split ?? false,
       fabric_text: i.fabric_text ?? '',
-      price: String(i.price),
+      price: String(i.price ?? ''),
       for_execution: i.for_execution,
       item_status: i.item_status as import('./types').ItemStatus,
       notes: i.notes ?? '',
@@ -270,7 +272,7 @@ export function buildFormFromOrder(order: {
       mount_type: i.mount_type ?? '',
       mechanism_side: i.mechanism_side ?? '',
       color_fabric_text: i.color_fabric_text ?? '',
-      price: String(i.price),
+      price: String(i.price ?? ''),
       for_execution: i.for_execution,
       item_status: i.item_status as import('./types').ItemStatus,
       notes: i.notes ?? '',
@@ -286,9 +288,10 @@ export function buildFormFromOrder(order: {
     shading_items,
     accessories: [],
     is_quote: false,
-    installation_fee: String(order.installation_fee || ''),
-    discount: String(order.discount || ''),
-    final_total: String(order.final_total || ''),
+    stored_items_total: order.items_total,
+    installation_fee: String(order.installation_fee ?? ''),
+    discount: String(order.discount ?? ''),
+    final_total: String(order.final_total ?? ''),
     paid_on_account: paid > 0 ? String(paid) : '',
     payment_method: method,
     send_email: order.send_email ?? '',

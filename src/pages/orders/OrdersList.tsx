@@ -43,7 +43,7 @@ const VIEW_KEY = 'kairi_orders_view'
 const hasOpenBalance = (o: ActionOrder) => {
   if (o.status === 'completed' || o.status === 'cancelled') return false
   const paid = (o.payments ?? []).reduce((s, p) => s + p.amount, 0)
-  return o.final_total - paid > 0
+  return o.final_total != null && o.final_total > paid
 }
 
 export default function OrdersList() {
@@ -223,7 +223,8 @@ export default function OrdersList() {
   const paidOf = (o: ActionOrder) =>
     (o.payments ?? []).reduce((s, p) => s + p.amount, 0)
 
-  const paymentStatusOf = (o: ActionOrder): 'paid' | 'partial' | 'unpaid' => {
+  const paymentStatusOf = (o: ActionOrder): 'paid' | 'partial' | 'unpaid' | 'unknown' => {
+    if (o.final_total == null) return 'unknown'
     const paid = paidOf(o)
     if (paid <= 0) return 'unpaid'
     if (paid >= o.final_total) return 'paid'
@@ -233,7 +234,7 @@ export default function OrdersList() {
   // נתוני שתי הכרטיסיות שיצאו משורת הטאבים (יתרה פתוחה / הצעות מחיר)
   const balanceOrders = useMemo(() => orders.filter(hasOpenBalance), [orders])
   const openBalanceTotal = useMemo(
-    () => balanceOrders.reduce((sum, o) => sum + (o.final_total - paidOf(o)), 0),
+    () => balanceOrders.reduce((sum, o) => o.final_total == null ? sum : sum + (o.final_total - paidOf(o)), 0),
     [balanceOrders]
   )
   const quoteCount = useMemo(() => orders.filter(o => o.status === 'quote').length, [orders])
@@ -275,6 +276,8 @@ export default function OrdersList() {
           case 'customer':
             cmp = a.customer_name_snapshot.localeCompare(b.customer_name_snapshot, 'he'); break
           case 'total':
+            if (a.final_total == null) return b.final_total == null ? 0 : 1
+            if (b.final_total == null) return -1
             cmp = a.final_total - b.final_total; break
           case 'status':
             cmp = a.status.localeCompare(b.status); break
@@ -382,6 +385,7 @@ export default function OrdersList() {
           <option value="">כל מצבי התשלום</option>
           <option value="paid">שולם</option>
           <option value="partial">חלקי</option>
+          <option value="unknown">סכום לא ידוע</option>
           <option value="unpaid">לא שולם</option>
         </select>
 
@@ -422,7 +426,7 @@ export default function OrdersList() {
       )}
 
       {/* מודל תשלום */}
-      {paymentOrder && (
+      {paymentOrder && paymentOrder.final_total != null && (
         <PaymentModal
           orderId={paymentOrder.id}
           orderNumber={paymentOrder.order_number ?? 'טיוטה'}

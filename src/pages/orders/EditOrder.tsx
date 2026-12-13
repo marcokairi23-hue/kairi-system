@@ -15,6 +15,7 @@ import { Field, SummaryBox, BlockHeader } from './FormFields'
 import CurtainCard from './CurtainCard'
 import ShadingCard from './ShadingCard'
 import { buildFormFromOrder } from './printOrder'
+import { fmt, inputAmount } from '../../lib/statusHelpers'
 import ItemSelectionDialog from './ItemSelectionDialog'
 import SignatureModal from '../../components/SignatureModal'
 import { uploadSignature, getSignatureUrl } from '../../lib/uploadSignature'
@@ -98,11 +99,12 @@ export default function EditOrder() {
   const removeAccessory = (i: number) =>
     setF('accessories', form.accessories.filter((_, idx) => idx !== i))
 
-  const itemsTotal = calcItemsTotal(form)
+  const hasMissingPrices = [...form.curtain_items, ...form.shading_items].some(item => inputAmount(item.price) == null)
+  const itemsTotal = form.stored_items_total === null && hasMissingPrices ? null : calcItemsTotal(form)
   const totalWidth = calcTotalWidth(form)
-  const autoTotal = calcAutoTotal(form)
+  const autoTotal = itemsTotal == null ? null : calcAutoTotal(form)
   const remaining = calcRemaining(form)
-  const fillTotal = () => setF('final_total', String(autoTotal))
+  const fillTotal = () => { if (autoTotal != null) setF('final_total', String(autoTotal)) }
   const hasExecution = [...form.curtain_items, ...form.shading_items].some(i => i.for_execution)
   const effectiveRoute = hasExecution ? paymentRoute : 'quote'
   const effectiveDeposit = hasExecution ? Number(depositRequested) : 0
@@ -165,9 +167,9 @@ export default function EditOrder() {
         ...(paymentChanged ? { payment_route: effectiveRoute, deposit_requested: effectiveDeposit,
           payment_approved: false, payment_approved_by: null, payment_approved_at: null } : {}),
         items_total: itemsTotal,
-        installation_fee: parseFloat(form.installation_fee) || 0,
-        discount: parseFloat(form.discount) || 0,
-        final_total: parseFloat(form.final_total) || 0,
+        installation_fee: inputAmount(form.installation_fee),
+        discount: inputAmount(form.discount),
+        final_total: inputAmount(form.final_total),
         total_width_m: totalWidth,
         send_email: form.send_email || null,
         signature_name: form.signature_name || null,
@@ -196,7 +198,7 @@ export default function EditOrder() {
           shtaif_cm: parseFloat(item.shtaif_cm) || 10,
           is_split: item.is_split,
           fabric_text: item.fabric_text || null,
-          price: parseFloat(item.price) || 0,
+          price: inputAmount(item.price),
           for_execution: item.for_execution,
           ...(!item.db_id ? { item_status: 'new' } : {}),
           notes: item.notes || null,
@@ -220,7 +222,7 @@ export default function EditOrder() {
           mount_type: item.mount_type,
           mechanism_side: item.mechanism_side,
           color_fabric_text: item.color_fabric_text || null,
-          price: parseFloat(item.price) || 0,
+          price: inputAmount(item.price),
           for_execution: item.for_execution,
           ...(!item.db_id ? { item_status: 'new' } : {}),
           notes: item.notes || null,
@@ -331,8 +333,8 @@ export default function EditOrder() {
 
       <button className="btn-ghost text-sm mb-4 w-full" disabled={busy} onClick={() => setSelectionOpen(true)}>בחירת פריטים לביצוע</button>
       <ItemSelectionDialog open={selectionOpen}
-        items={[...form.curtain_items, ...form.shading_items].map(i => ({ ...i, price: Number(i.price) || 0 }))}
-        orderTotal={Number(form.final_total) || 0} stage="office"
+        items={[...form.curtain_items, ...form.shading_items].map(i => ({ ...i, price: inputAmount(i.price) }))}
+        orderTotal={inputAmount(form.final_total)} stage="office"
         onConfirm={ids => {
           setForm(f => ({ ...f,
             curtain_items: f.curtain_items.map(i => ({ ...i, for_execution: ids.has(i.id) })),
@@ -385,30 +387,30 @@ export default function EditOrder() {
         <BlockHeader title="תשלום וסיכום" icon={<CreditCard size={18} aria-hidden="true" />} color="bg-[#1E9E4C]" />
         <div className="p-4 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <SummaryBox label="סה״כ פריטים" value={`₪${itemsTotal.toLocaleString()}`} color="purple" />
+            <SummaryBox label="סה״כ פריטים" value={fmt(itemsTotal)} color="purple" />
             <SummaryBox label="רוחב כולל" value={`${totalWidth.toFixed(2)} מ׳`} />
-            <SummaryBox label="חישוב אוטומטי" value={`₪${autoTotal.toLocaleString()}`} color="green" />
-            <SummaryBox label="נשאר לתשלום" value={`₪${remaining.toLocaleString()}`}
+            <SummaryBox label="חישוב אוטומטי" value={fmt(autoTotal)} color="green" />
+            <SummaryBox label="נשאר לתשלום" value={fmt(form.final_total === '' ? null : remaining)}
                         color={remaining > 0 ? 'orange' : 'green'} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="התקנה (₪) — לא נכלל">
               <input className="input" type="number" min="0" dir="ltr"
-                     value={form.installation_fee}
+                     placeholder="0" value={form.installation_fee}
                      onChange={e => setF('installation_fee', e.target.value)} />
             </Field>
             <Field label="הנחה (₪)">
               <input className="input" type="number" min="0" dir="ltr"
-                     value={form.discount}
+                     placeholder="0" value={form.discount}
                      onChange={e => setF('discount', e.target.value)} />
             </Field>
             <Field label="סה״כ לתשלום (₪)" required>
               <div className="flex gap-2">
                 <input className="input font-bold" type="number" min="0" dir="ltr"
-                       value={form.final_total}
+                       placeholder="0" value={form.final_total}
                        onChange={e => setF('final_total', e.target.value)} />
-                <button type="button" onClick={fillTotal}
+                <button type="button" disabled={autoTotal == null} onClick={fillTotal}
                         className="shrink-0 px-3 py-2 bg-green-100 hover:bg-green-200 text-green-800 text-xs rounded-lg font-medium">
                   מלא
                 </button>

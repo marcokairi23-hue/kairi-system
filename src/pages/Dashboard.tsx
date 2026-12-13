@@ -23,7 +23,7 @@ interface DashOrder {
   status: string
   payment_approved?: boolean | null
   customer_name_snapshot: string
-  final_total: number
+  final_total: number | null
   created_at: string
   order_items?: Array<{ item_status: string; for_execution: boolean }>
   payments?: Array<{ amount: number; provider?: string | null }>
@@ -97,6 +97,7 @@ export default function Dashboard() {
 
   const openBalance = activeOrders.reduce((sum, o) => {
     const paid = (o.payments ?? []).reduce((s, p) => s + p.amount, 0)
+    if (o.final_total == null) return sum
     return sum + Math.max(0, o.final_total - paid)
   }, 0)
 

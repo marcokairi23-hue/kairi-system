@@ -17,7 +17,7 @@ export default function OrderCardView({ orders, onPayment, onItemStatus, onAdvan
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
       {orders.map(o => {
         const paid = (o.payments ?? []).reduce((s, p) => s + p.amount, 0)
-        const remaining = o.final_total - paid
+        const remaining = o.final_total == null ? null : o.final_total - paid
         const prog = calcProgress(o.order_items)
 
         return (
@@ -77,7 +77,7 @@ export default function OrderCardView({ orders, onPayment, onItemStatus, onAdvan
                     <span className="text-green-700 font-medium">{fmt(paid)}</span>
                   </div>
                 )}
-                {remaining > 0 && (
+                {remaining != null && remaining > 0 && (
                   <div>
                     <span className="text-slate-500">נשאר: </span>
                     <span className="text-amber-700 font-medium">{fmt(remaining)}</span>

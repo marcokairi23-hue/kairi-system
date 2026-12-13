@@ -14,7 +14,7 @@ import {
   ORDER_STATUS_LABELS, ORDER_STATUS_COLORS, ORDER_STATUS_NEXT,
   ITEM_STATUS_LABELS, ITEM_STATUS_COLORS, SHADING_LABELS, calcProgress,
   getItemRoute, ITEM_ROUTE_LABELS,
-  deriveV1OrderStatus, displayedOrderStatus,
+  deriveV1OrderStatus, displayedOrderStatus, fmt,
 } from '../../lib/statusHelpers'
 import { recalculateOrderStatus } from '../../lib/recalculateOrderStatus'
 import WorkPrintDialog, { workPrintItems } from '../items/WorkPrintDialog'
@@ -38,7 +38,7 @@ interface OrderItem {
   mount_type?: string
   mechanism_side?: string
   color_fabric_text?: string
-  price: number
+  price: number | null
   for_execution: boolean
   item_status: string
   notes?: string
@@ -66,10 +66,10 @@ interface Order {
   phone_snapshot: string
   address_snapshot: string
   agent_id: string
-  items_total: number
-  installation_fee: number
-  discount: number
-  final_total: number
+  items_total: number | null
+  installation_fee: number | null
+  discount: number | null
+  final_total: number | null
   total_width_m: number
   send_email: string | null
   signature_name: string | null
@@ -171,7 +171,7 @@ export default function OrderDetail() {
   if (!order) return <div className="text-red-500 p-4">הזמנה לא נמצאה</div>
 
   const paid = (order.payments ?? []).reduce((s, p) => s + p.amount, 0)
-  const remaining = order.final_total - paid
+  const remaining = order.final_total == null ? null : order.final_total - paid
   const hasIcreditReceipt = order.payments?.some(payment => payment.provider === 'icredit') ?? false
   const suggestedFinancialStatus = deriveV1OrderStatus(order)
   const curtains = (order.order_items ?? []).filter(i => i.family === 'curtain')
@@ -207,6 +207,7 @@ export default function OrderDetail() {
   }
 
   const markInstallSuccess = () => {
+    if (remaining == null) return
     if (remaining > 0) setCompletionPaymentOpen(true)
     else setShowCompletedSuggestion(true)
   }
@@ -247,7 +248,7 @@ export default function OrderDetail() {
       ...curtains.map(i => `• וילון ${i.location} — ${i.width_m}×${i.heights_m.join('/')} מ׳`),
       ...shadings.map(i => `• ${SHADING_LABELS[i.subtype??''] ?? i.subtype} ${i.location} — ${i.width_m}×${i.heights_m.join('/')} מ׳`),
     ].join('\n')
-    const text = `שלום ${order.customer_name_snapshot} 😊\nהזמנה מספר #${orderNum} מקאירי וילונות:\n\n${items}\n\nסה״כ לתשלום: ₪${order.final_total.toLocaleString()}\n${paid > 0 ? `שולם: ₪${paid.toLocaleString()}\nנשאר: ₪${remaining.toLocaleString()}` : ''}\n\nתודה! 🙏`
+    const text = `שלום ${order.customer_name_snapshot} 😊\nהזמנה מספר #${orderNum} מקאירי וילונות:\n\n${items}\n\nסה״כ לתשלום: ${fmt(order.final_total)}\n${paid > 0 ? `שולם: ₪${paid.toLocaleString()}\nנשאר: ${fmt(remaining)}` : ''}\n\nתודה! 🙏`
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank')
   }
 
@@ -509,7 +510,7 @@ export default function OrderDetail() {
         <div className="card p-4 mb-3">
           <div className="text-sm font-medium mb-3">האם ההתקנה הושלמה בהצלחה?</div>
           <div className="flex gap-2">
-            <button className="btn-primary flex-1" onClick={markInstallSuccess}>
+            <button className="btn-primary flex-1" disabled={remaining == null} title={remaining == null ? 'סכום ההזמנה לא ידוע' : undefined} onClick={markInstallSuccess}>
               <CircleCheck size={16} className="inline-block me-1" aria-hidden="true" /> כן, הושלמה
             </button>
             <button className="btn-ghost flex-1 text-red-500" onClick={() => setReopenConfirmOpen(true)}>
@@ -548,7 +549,7 @@ export default function OrderDetail() {
         </div>
       )}
 
-      {completionPaymentOpen && (
+      {completionPaymentOpen && order.final_total != null && (
         <PaymentModal
           orderId={id!}
           orderNumber={orderNum}
@@ -660,7 +661,7 @@ export default function OrderDetail() {
                     }`}>
                       {item.for_execution ? (ITEM_STATUS_LABELS[item.item_status] ?? 'סטטוס מורשת') : 'הצעת מחיר / לא לביצוע'}
                     </span>
-                    <span className="font-bold text-brand">₪{item.price.toLocaleString()}</span>
+                    <span className="font-bold text-brand">{fmt(item.price)}</span>
                   </div>
                 </div>
                 <div className="text-slate-500 mt-1 flex flex-wrap gap-x-3 text-xs">
@@ -699,7 +700,7 @@ export default function OrderDetail() {
                     }`}>
                       {item.for_execution ? (ITEM_STATUS_LABELS[item.item_status] ?? 'סטטוס מורשת') : 'הצעת מחיר / לא לביצוע'}
                     </span>
-                    <span className="font-bold text-brand">₪{item.price.toLocaleString()}</span>
+                    <span className="font-bold text-brand">{fmt(item.price)}</span>
                   </div>
                 </div>
                 <div className="text-slate-500 mt-1 flex flex-wrap gap-x-3 text-xs">
@@ -721,17 +722,17 @@ export default function OrderDetail() {
       <div className="card p-4 mb-3">
         <div className="text-xs font-bold text-slate-500 mb-3">סיכום תשלום</div>
         <div className="space-y-2 text-sm">
-          <div className="flex justify-between"><span className="text-slate-600">סה״כ פריטים</span><span>₪{order.items_total.toLocaleString()}</span></div>
-          {order.discount > 0 && <div className="flex justify-between text-slate-500"><span>הנחה</span><span>− ₪{order.discount.toLocaleString()}</span></div>}
-          {order.installation_fee > 0 && <div className="flex justify-between text-slate-400 text-xs"><span>התקנה (בנפרד)</span><span>₪{order.installation_fee.toLocaleString()}</span></div>}
-          <div className="flex justify-between font-bold text-base border-t pt-2"><span>סה״כ לתשלום</span><span>₪{order.final_total.toLocaleString()}</span></div>
+          <div className="flex justify-between"><span className="text-slate-600">סה״כ פריטים</span><span>{fmt(order.items_total)}</span></div>
+          {(order.discount == null || order.discount > 0) && <div className="flex justify-between text-slate-500"><span>הנחה</span><span>{order.discount == null ? fmt(null) : `− ${fmt(order.discount)}`}</span></div>}
+          {(order.installation_fee == null || order.installation_fee > 0) && <div className="flex justify-between text-slate-400 text-xs"><span>התקנה (בנפרד)</span><span>{fmt(order.installation_fee)}</span></div>}
+          <div className="flex justify-between font-bold text-base border-t pt-2"><span>סה״כ לתשלום</span><span>{fmt(order.final_total)}</span></div>
           <div className="flex justify-between"><span>מקדמה לתשלום</span><span>₪{Number(order.deposit_requested ?? 0).toLocaleString()}</span></div>
           <div className="flex justify-between"><span>מסלול תשלום</span><span>{{ cash: 'מזומן', check: 'צ׳ק', credit_card: 'אשראי', bank_transfer: 'העברה בנקאית', quote: 'הצעת מחיר' }[order.payment_route ?? ''] ?? 'לא צוין'}</span></div>
           <div className="flex justify-between"><span>אישור תשלום</span><span>{order.payment_approved === true ? 'מאושר' : order.payment_route === 'quote' ? 'הצעת מחיר — ללא אישור תשלום' : ['credit_card', 'bank_transfer'].includes(order.payment_route ?? '') ? 'ממתין לאישור משרד' : 'ממתין לאישור תקבול'}</span></div>
           {order.payment_approved === true && order.payment_approved_by && <div className="flex justify-between"><span>מאשר התשלום</span><span>{approverName ?? order.payment_approved_by}</span></div>}
           {order.payment_approved === true && order.payment_approved_at && <div className="flex justify-between"><span>מועד אישור</span><span>{new Date(order.payment_approved_at).toLocaleString('he-IL')}</span></div>}
           {paid > 0 && <div className="flex justify-between text-green-700"><span>שולם</span><span>₪{paid.toLocaleString()}</span></div>}
-          <div className="flex justify-between text-amber-700 font-semibold"><span>יתרה לתשלום</span><span>₪{remaining.toLocaleString()}</span></div>
+          <div className="flex justify-between text-amber-700 font-semibold"><span>יתרה לתשלום</span><span>{fmt(remaining)}</span></div>
         </div>
       </div>
 

@@ -65,6 +65,7 @@ export interface OrderForm {
   is_quote: boolean
   installation_fee: string
   discount: string
+  stored_items_total?: number | null
   final_total: string
   paid_on_account: string
   payment_method: string

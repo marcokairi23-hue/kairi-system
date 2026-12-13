@@ -108,7 +108,7 @@ export default function ShadingCard({ item, index, onChange, onRemove, creationM
         </Field>}
 
         <Field label="עלות (₪)" required>
-          <input className="input font-bold" type="number" min="0" dir="ltr" value={item.price}
+          <input className="input font-bold" type="number" min="0" dir="ltr" placeholder="0" value={item.price}
                  onChange={e => set('price', e.target.value)} />
         </Field>
 
