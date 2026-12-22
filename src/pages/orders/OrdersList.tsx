@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { LayoutGrid, List } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import ArchiveOrderSearch from './ArchiveOrderSearch'
+import { useFeature } from '../../lib/featureFlags'
 import OrderCardView from './OrderCardView'
 import OrderTableView from './OrderTableView'
 import PaymentModal from './PaymentModal'
@@ -47,7 +49,10 @@ const hasOpenBalance = (o: ActionOrder) => {
 }
 
 export default function OrdersList() {
-  const { profile } = useAuth()
+  const { profile, session } = useAuth()
+  const canOpenDetails = useFeature('orderDetail')
+  const canSearchArchive = session?.user.id === profile?.id && profile?.is_active && canOpenDetails &&
+    (profile.role === 'admin' || profile.role === 'office')
   const [searchParams, setSearchParams] = useSearchParams()
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -310,9 +315,11 @@ export default function OrdersList() {
         </div>
       </div>
 
-      <input className="input mb-4"
-             placeholder="חיפוש לפי שם לקוח, טלפון או מספר..."
-             value={search} onChange={e => setSearch(e.target.value)} />
+      {canSearchArchive ? <ArchiveOrderSearch key={session?.user.id} value={search} onChange={setSearch} /> : (
+        <input className="input mb-4"
+               placeholder="חיפוש לפי שם לקוח, טלפון או מספר..."
+               value={search} onChange={e => setSearch(e.target.value)} />
+      )}
 
       {/* 3 כרטיסיות ראשיות: הכל / יתרה פתוחה / הצעות מחיר */}
       <div className="grid grid-cols-3 gap-2 mb-3">
