@@ -1,17 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Archive, ArrowRight, CalendarDays, Layers, MapPin, Package, Phone, Ruler, TriangleAlert, Wallet } from 'lucide-react'
+import { ArrowRight, ChevronDown, Layers, MapPin, Package, Phone, Ruler, TriangleAlert, Wallet } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
-import ArchiveSourceFiles, { SourceFile } from './ArchiveSourceFiles'
+import ArchiveSourceFiles, { type SourceFile } from './ArchiveSourceFiles'
+import ArchiveOrderHeader, { type Summary } from './ArchiveOrderHeader'
 
-export interface Summary {
-  external_id: string
-  source_date: string | null
-  archived: boolean
-  order_id: string | null
-  order_number: number | null
-}
 interface Item {
   location: string | null
   kind: string | null
@@ -26,6 +20,8 @@ interface Detail extends Summary {
   customer_phone: string | null
   customer_address: string | null
   reported_total: string | null
+  // Older lookup versions omit this key. A null value means absent in TOFSY.
+  reported_installation?: string | number | null
   reported_paid: string | null
   reported_remaining: string | null
   items: Item[]
@@ -45,8 +41,9 @@ const flagLabels: Record<string, string> = {
   SOURCE_REPORTED_ACCESSORY_TOTAL_DIFFERENCE: 'קיימת אי־התאמה בסכום האביזרים',
 }
 
-function sourceMoney(value: string | null) {
-  if (value == null || value.trim() === '') return '₪0 · חסר במקור'
+function sourceMoney(value: string | number | null | undefined, missing = '₪0 · חסר במקור') {
+  if (value === undefined) return 'לא זמין כעת'
+  if (value === null || String(value).trim() === '') return missing
   const amount = Number(value)
   return Number.isFinite(amount)
     ? amount.toLocaleString('he-IL', { style: 'currency', currency: 'ILS', minimumFractionDigits: 0 })
@@ -61,26 +58,39 @@ function SourceItems({ items }: { items: Item[] }) {
       <Layers size={16} aria-hidden="true" /> פריטי ההזמנה ({items.length})
     </h2>
     {items.length === 0 && <p className="p-4 text-sm text-slate-500">אין פריטים מדווחים במקור.</p>}
-    <div className="divide-y">{items.map((item, i) => <article key={i} className="p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div><h3 className="font-bold">{item.location || 'פריט ' + (i + 1)}</h3>
-          {item.kind && <p className="text-sm text-slate-600">{item.kind}</p>}</div>
-        <div className="text-sm font-semibold text-brand">{sourceMoney(item.price)}</div>
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {([['בד', item.fabric], ['רוחב', item.width], ['גובה', item.height]] as const).map(([label, value]) =>
-          <div key={label} className="rounded-lg bg-slate-50 p-2.5">
-            <dt className="flex items-center gap-1 text-xs text-slate-500">
-              {label !== 'בד' && <Ruler size={13} aria-hidden="true" />}{label}</dt>
-            <dd className="mt-1 break-words text-sm font-semibold"><bdi>{value || '—'}</bdi></dd>
-          </div>)}
-      </dl>
-      {item.notes && <p className="mt-3 border-s-2 border-purple-200 ps-3 text-sm text-slate-600">{item.notes}</p>}
-    </article>)}</div>
+    <div className="divide-y">{items.map((item, i) =>
+      <details key={i} className="group">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-3 text-sm hover:bg-slate-50 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-slate-500 group-open:rotate-180" />
+          <span className="grid min-w-0 flex-1 gap-x-2 gap-y-1 sm:grid-cols-2 sm:items-center">
+            <span className="min-w-0">
+              <bdi className="font-bold">{item.location || 'פריט ' + (i + 1)}</bdi>
+              {item.kind && <span className="text-slate-600"> · <bdi>{item.kind}</bdi></span>}
+            </span>
+            <span dir="ltr" className="text-right text-xs text-slate-600 sm:text-sm">
+              <span className="sr-only">רוחב </span><bdi>{item.width || '—'}</bdi>
+              {' × '}<span className="sr-only">גובה </span><bdi>{item.height || '—'}</bdi>
+            </span>
+          </span>
+          <span className="max-w-[32%] text-end font-semibold text-brand">{sourceMoney(item.price)}</span>
+        </summary>
+        <div className="px-4 pb-4">
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {([['בד', item.fabric], ['רוחב', item.width], ['גובה', item.height]] as const).map(([label, value]) =>
+              <div key={label} className="rounded-lg bg-slate-50 p-2.5">
+                <dt className="flex items-center gap-1 text-xs text-slate-500">
+                  {label !== 'בד' && <Ruler size={13} aria-hidden="true" />}{label}</dt>
+                <dd className="mt-1 text-sm font-semibold"><bdi>{value || '—'}</bdi></dd>
+              </div>)}
+          </dl>
+          {item.notes && <p className="mt-3 whitespace-pre-wrap border-s-2 border-purple-200 ps-3 text-sm text-slate-600">{item.notes}</p>}
+        </div>
+      </details>)}</div>
   </section>
 }
 
 function ArchiveCard({ detail }: { detail: Detail }) {
+  const [tab, setTab] = useState<'details' | 'source'>('details')
   const accessories = detail.accessories
   const onlyZeros = accessories.length > 0 && accessories.every(a =>
     a.quantity != null && a.quantity.trim() !== '' && Number(a.quantity) === 0 &&
@@ -91,17 +101,17 @@ function ArchiveCard({ detail }: { detail: Detail }) {
       <span className="text-slate-600">כמות {a.quantity ?? '—'}</span><span>{sourceMoney(a.total)}</span>
     </li>)}</ul>
   return <div className="space-y-4">
-    <header className="card overflow-hidden border-t-4 border-t-brand p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="rounded-xl bg-teal-50 p-3 text-brand"><Archive size={23} aria-hidden="true" /></span>
-          <div><div className="text-xs font-semibold text-brand">הזמנת ארכיון</div>
-            <h1 className="text-xl font-bold sm:text-2xl"><bdi>TOFSY {detail.external_id}</bdi></h1></div>
-        </div>
-        {detail.source_date && <time className="flex items-center gap-1.5 text-sm text-slate-500" dateTime={detail.source_date}>
-          <CalendarDays size={15} aria-hidden="true" /> {detail.source_date.split('-').reverse().join('.')}</time>}
-      </div>
-      <div className="mt-4 border-t pt-4">
+    <ArchiveOrderHeader order={detail} />
+    <div className="flex gap-1" role="group" aria-label="תצוגת הזמנה">
+      {([['details', 'פרטי הזמנה'], ['source', 'נתוני מקור']] as const).map(([key, label]) =>
+        <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
+          className={`rounded-full px-3 py-2 text-sm font-medium transition-colors ${tab === key
+            ? 'bg-brand text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
+          {label}
+        </button>)}
+    </div>
+    <div hidden={tab !== 'details'} className="space-y-3 [overflow-wrap:anywhere]">
+      <section className="card p-4">
         <h2 className="text-xs font-bold text-slate-500">פרטי לקוח</h2>
         <p className="mt-1 text-lg font-bold">{detail.customer_name || 'שם לא צוין במקור'}</p>
         <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -110,33 +120,40 @@ function ArchiveCard({ detail }: { detail: Detail }) {
           {detail.customer_address && <span className="inline-flex items-center gap-1 text-slate-600">
             <MapPin size={14} aria-hidden="true" />{detail.customer_address}</span>}
         </div>
+      </section>
+      <div className="grid items-start gap-4 md:grid-cols-3">
+        <div className="min-w-0 space-y-4 md:col-span-2">
+          <SourceItems items={detail.items} />
+          {accessories.length > 0 && <section className="card p-4">
+            {onlyZeros ? <details><summary className="cursor-pointer text-sm font-semibold">אביזרים · כמות מדווחת 0</summary>{accessoryRows}</details>
+              : <><h2 className="flex items-center gap-2 font-bold"><Package size={17} aria-hidden="true" />אביזרים</h2>{accessoryRows}</>}
+          </section>}
+        </div>
+        <div className="min-w-0 space-y-4">
+          <section className="card p-4">
+            <h2 className="flex items-center gap-2 font-bold"><Wallet size={17} aria-hidden="true" />סיכום כספי במקור</h2>
+            <dl className="mt-3 divide-y text-sm">
+              {([
+                ['סה״כ הזמנה', detail.reported_total, 'font-bold'],
+                ['התקנה', detail.reported_installation, 'font-medium', 'חסר במקור'],
+                ['שולם', detail.reported_paid, 'text-green-700'],
+                ['יתרה', detail.reported_remaining, 'font-bold text-brand'],
+              ] as const)
+                .map(([label, amount, style, missing])=><div key={label} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <dt className="text-slate-600">{label}</dt><dd className={style}>{sourceMoney(amount, missing)}</dd></div>)}
+            </dl>
+          </section>
+          {detail.order_id && <Link className="btn-ghost w-full" to={'/orders/' + detail.order_id}>
+            פתח הזמנה פעילה · KAIRI {detail.order_number ?? 'טיוטה'}</Link>}
+        </div>
       </div>
-    </header>
-    <div className="grid items-start gap-4 md:grid-cols-3">
-      <div className="min-w-0 space-y-4 md:col-span-2">
-        <SourceItems items={detail.items} />
-        {accessories.length > 0 && <section className="card p-4">
-          {onlyZeros ? <details><summary className="cursor-pointer text-sm font-semibold">אביזרים · כמות מדווחת 0</summary>{accessoryRows}</details>
-            : <><h2 className="flex items-center gap-2 font-bold"><Package size={17} aria-hidden="true" />אביזרים</h2>{accessoryRows}</>}
-        </section>}
-        {detail.flags.length > 0 && <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
-          <h2 className="flex items-center gap-2 text-sm font-bold"><TriangleAlert size={16} aria-hidden="true" />לבירור במקור</h2>
-          <ul className="mt-2 list-inside list-disc space-y-1 text-sm">{detail.flags.map(f=><li key={f}>{flagLabels[f] ?? f}</li>)}</ul>
-        </section>}
-      </div>
-      <div className="min-w-0 space-y-4">
-        <section className="card p-4">
-          <h2 className="flex items-center gap-2 font-bold"><Wallet size={17} aria-hidden="true" />סיכום כספי במקור</h2>
-          <dl className="mt-3 divide-y text-sm">
-            {([['סה״כ הזמנה',detail.reported_total,'font-bold'],['שולם',detail.reported_paid,'text-green-700'],['יתרה',detail.reported_remaining,'font-bold text-brand']] as const)
-              .map(([label, amount, style])=><div key={label} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-                <dt className="text-slate-600">{label}</dt><dd className={style}>{sourceMoney(amount)}</dd></div>)}
-          </dl>
-        </section>
-        <div className="card p-4"><ArchiveSourceFiles files={detail.documents} /></div>
-        {detail.order_id && <Link className="btn-ghost w-full" to={'/orders/' + detail.order_id}>
-          פתח הזמנה פעילה · KAIRI {detail.order_number ?? 'טיוטה'}</Link>}
-      </div>
+    </div>
+    <div hidden={tab !== 'source'} className="space-y-3 [overflow-wrap:anywhere]">
+      {detail.flags.length > 0 && <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+        <h2 className="flex items-center gap-2 text-sm font-bold"><TriangleAlert size={16} aria-hidden="true" />לבירור במקור</h2>
+        <ul className="mt-2 list-inside list-disc space-y-1 text-sm">{detail.flags.map(f=><li key={f}>{flagLabels[f] ?? f}</li>)}</ul>
+      </section>}
+      <div className="card p-4"><ArchiveSourceFiles files={detail.documents} /></div>
     </div>
   </div>
 }
