@@ -1,7 +1,38 @@
--- V2.ARCH.03B: review only, outside the migration path. Requires separate DB approval.
--- Preserve the existing search response, authorization and document checks.
--- Y.data.payment_and_summary.installation maps to Z.financials.installation_fee.
--- The details key is always present: JSON null for absent, text for an explicit zero.
+-- ARCH.03B | proposed read migration only. Do not auto-apply.
+-- Supersedes the single-field draft. Apply only after approval on the
+-- 20261222205944 baseline. No changes to orders, Y/Z, storage or counters.
+begin;
+-- Review only. The public entry point uses the caller's orders RLS.
+-- The private projection also checks active membership, feature access and
+-- the current office_orders / sales_orders rules. Never grant imports SELECT.
+create function tofsy_archive_private.active_numbers(p_order_ids uuid[])
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_object_agg(i.order_id::text, i.external_id), '{}'::jsonb)
+  from tofsy_pilot_private.imports i
+  join public.orders o on o.id = i.order_id
+  join public.profiles p on p.id = (select auth.uid()) and p.is_active
+  where i.source_system = 'TOFSY' and i.state = 'created'
+    and i.order_id = any(p_order_ids)
+    and (p.role in ('admin','office') or (p.role = 'sales' and o.agent_id = p.id))
+    and exists (
+      select 1 from public.feature_flags f
+      join public.feature_permissions fp on fp.feature_key = f.key
+      where f.key = 'orders' and f.enabled_global and fp.role = p.role::text and fp.allowed
+    )
+$$;
+revoke all on function tofsy_archive_private.active_numbers(uuid[]) from public, anon, authenticated;
+grant execute on function tofsy_archive_private.active_numbers(uuid[]) to authenticated;
+
+create function public.tofsy_order_numbers(p_order_ids uuid[])
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select tofsy_archive_private.active_numbers(array(
+    select o.id from public.orders o where o.id = any(p_order_ids)
+  ))
+$$;
+revoke all on function public.tofsy_order_numbers(uuid[]) from public, anon, authenticated;
+grant execute on function public.tofsy_order_numbers(uuid[]) to authenticated;
+
+-- Keep the existing signature, access checks, summary and document projection.
 CREATE OR REPLACE FUNCTION tofsy_archive_private.lookup_order(p_external_id text, p_details boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -29,6 +60,10 @@ begin
   return result || jsonb_build_object(
     'customer_name',src#>>'{customer,name}', 'customer_phone',src#>>'{customer,phone}',
     'customer_address',src#>>'{customer,address}', 'reported_total',src#>>'{financials,final_total}',
+    'source_status',src#>>'{source,order_status_raw}',
+    'source_agent',src#>>'{agent,form_label}',
+    'source_list_agent',src#>>'{agent,list_label}',
+    'source_note',src->>'summary_note',
     'reported_installation',src#>>'{financials,installation_fee}',
     'reported_paid',src#>>'{reported_payment,paid}','reported_remaining',src#>>'{reported_payment,remaining}',
     'items',coalesce((select jsonb_agg(jsonb_build_object(
@@ -53,3 +88,4 @@ begin
       and tofsy_archive_private.document_access_allowed(d.object_path,'read',o.id,o.version)),'[]'::jsonb)
   );
 end $function$;
+commit;

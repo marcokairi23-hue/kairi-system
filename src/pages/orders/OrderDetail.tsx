@@ -1,3 +1,4 @@
+import { OrderNumbers, useTofsyNumbers } from './TofsyIdentity'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Printer, Wrench, MessageCircle, Pencil, CircleCheck, Square, PenLine, TriangleAlert, FileText, FileCheck, Send, Mail } from 'lucide-react'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -95,6 +96,7 @@ export default function OrderDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [order, setOrder] = useState<Order | null>(null)
+  const identity = useTofsyNumbers(order && order.id === id ? [order.id] : [])
   const [pdfDisplayVersion, setPdfDisplayVersion] = useState(Date.now())
   const [loading, setLoading] = useState(true)
   const [workPrintOpen, setWorkPrintOpen] = useState(false)
@@ -344,11 +346,12 @@ export default function OrderDetail() {
             <ArrowLeft size={16} className="inline-block me-1" aria-hidden="true" /> חזרה
           </button>
           <h1 className="text-xl font-bold flex items-center gap-2 flex-wrap">
-            הזמנה #{orderNum}
+            הזמנה <OrderNumbers local={order.order_number} source={identity.numbers.get(order.id)} />
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ORDER_STATUS_COLORS[order.status] ?? 'bg-slate-100'}`}>
               {ORDER_STATUS_LABELS[order.status] ?? order.status}
             </span>
           </h1>
+          {identity.warning}
           <div className="text-sm text-slate-500">
             {new Date(order.created_at).toLocaleDateString('he-IL')} | {order.profiles?.full_name}
           </div>

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowRight, ChevronDown, Layers, MapPin, Package, Phone, Ruler, TriangleAlert, Wallet } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import DraftPreview from './DraftPreview'
 import ArchiveSourceFiles, { type SourceFile } from './ArchiveSourceFiles'
 import ArchiveOrderHeader, { type Summary } from './ArchiveOrderHeader'
 
@@ -15,7 +16,11 @@ interface Item {
   price: string | null
   notes: string | null
 }
-interface Detail extends Summary {
+export interface Detail extends Summary {
+  source_status?: string | null
+  source_agent?: string | null
+  source_list_agent?: string | null
+  source_note?: string | null
   customer_name: string | null
   customer_phone: string | null
   customer_address: string | null
@@ -34,7 +39,6 @@ const flagLabels: Record<string, string> = {
   SOURCE_DIMENSION_TEXT: 'מידה במקור כוללת טקסט',
   SOURCE_MISSING_ITEM_COST: 'מחיר פריט חסר במקור',
   SOURCE_REPORTED_QUANTITY_IN_NOTES: 'כמות מצוינת בהערת המקור',
-  SOURCE_ACCESSORY_ONLY: 'ההזמנה כוללת אביזרים בלבד',
   SOURCE_ITEM_DIMENSIONS_BLANK: 'חסרות מידות במקור',
   SOURCE_AGENT_FIELD_DIFFERENCE: 'יש הבדל בשדות הסוכן במקור',
   SOURCE_PAYMENT_NOTE_CONFLICT: 'יש סתירה בהערת התשלום',
@@ -53,13 +57,23 @@ function sourceMoney(value: string | number | null | undefined, missing = '₪0 
 const accessoryNames: Record<string, string> = { tieback: 'חובק', opening_rod: 'מקל הסטה' }
 
 function SourceItems({ items }: { items: Item[] }) {
+  const rows = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  function toggleAll() {
+    rows.current?.querySelectorAll('details').forEach(row => { row.open = !expanded })
+    setExpanded(!expanded)
+  }
   return <section className="card overflow-hidden">
-    <h2 className="flex items-center gap-2 bg-purple-600 px-4 py-2 text-sm font-bold text-white">
-      <Layers size={16} aria-hidden="true" /> פריטי ההזמנה ({items.length})
-    </h2>
+    <div className="flex flex-wrap items-center justify-between gap-1 bg-purple-600 px-3 py-1 text-sm text-white">
+      <h2 className="flex items-center gap-2 font-bold">
+        <Layers size={16} aria-hidden="true" /> פריטי ההזמנה ({items.length})
+      </h2>
+      {items.length > 0 && <button type="button" className="rounded-md px-2 py-2 text-xs font-semibold hover:bg-purple-700"
+        onClick={toggleAll}>{expanded ? 'כווץ הכל' : 'הרחב הכל'}</button>}
+    </div>
     {items.length === 0 && <p className="p-4 text-sm text-slate-500">אין פריטים מדווחים במקור.</p>}
-    <div className="divide-y">{items.map((item, i) =>
-      <details key={i} className="group">
+    <div ref={rows} className="divide-y">{items.map((item, i) =>
+      <details key={i} className="group" onToggle={() => setExpanded(!rows.current?.querySelector('details:not([open])'))}>
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-3 text-sm hover:bg-slate-50 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
           <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-slate-500 group-open:rotate-180" />
           <span className="grid min-w-0 flex-1 gap-x-2 gap-y-1 sm:grid-cols-2 sm:items-center">
@@ -89,8 +103,55 @@ function SourceItems({ items }: { items: Item[] }) {
   </section>
 }
 
+function SourceData({ detail }: { detail: Detail }) {
+  const fields = [
+    ['מספר TOFSY', detail.external_id],
+    ['סטטוס TOFSY', detail.source_status],
+    ['תאריך הזמנה', detail.source_date?.split('-').reverse().join('.')],
+    ['סוכן בטופס', detail.source_agent],
+    ['סוכן ברשימה', detail.source_list_agent],
+    ['הערות הזמנה', detail.source_note],
+  ] as const
+  const issues = new Set(detail.flags.flatMap(flag =>
+    flag === 'SOURCE_ACCESSORY_ONLY' ? [] : [flagLabels[flag] ?? 'חריגה נוספת שסומנה במקור']))
+  if (detail.source_agent?.trim() && detail.source_list_agent?.trim() &&
+      detail.source_agent.trim() !== detail.source_list_agent.trim()) {
+    issues.add(flagLabels.SOURCE_AGENT_FIELD_DIFFERENCE)
+  }
+  if (detail.source_status !== undefined && !detail.source_status?.trim()) issues.add('סטטוס TOFSY חסר במקור')
+  if (detail.reported_installation !== undefined && !String(detail.reported_installation ?? '').trim()) {
+    issues.add('סכום ההתקנה חסר במקור')
+  }
+  if (detail.items.some(item => !item.price?.trim())) issues.add(flagLabels.SOURCE_MISSING_ITEM_COST)
+  if (!detail.reported_total?.trim()) issues.add('הסכום הכולל חסר במקור')
+  return <>
+    <section className="card p-4">
+      <h2 className="font-bold text-brand-dark">נתונים קיימים במקור</h2>
+      <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+        {fields.map(([label, value]) => value?.trim() && <div key={label}>
+          <dt className="text-xs text-slate-500">{label}</dt>
+          <dd className="whitespace-pre-wrap font-semibold"><bdi>{value}</bdi></dd>
+        </div>)}
+      </dl>
+      {detail.source_status === undefined && <p role="status" className="mt-3 text-sm text-slate-500">
+        סטטוס המקור, הסוכן והערות ההזמנה אינם זמינים כעת.
+      </p>}
+    </section>
+    <section className={issues.size ? 'rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900' : 'card p-4'}>
+      <h2 className="flex items-center gap-2 font-bold">
+        {issues.size > 0 && <TriangleAlert size={16} aria-hidden="true" />}נתונים לבירור
+      </h2>
+      {issues.size ? <ul className="mt-2 list-inside list-disc space-y-1 text-sm">
+        {Array.from(issues, message => <li key={message}>{message}</li>)}
+      </ul> : <p className="mt-2 text-sm">אין חריגות בנתונים שהתקבלו.</p>}
+    </section>
+    <div className="card p-4"><ArchiveSourceFiles files={detail.documents} /></div>
+  </>
+}
+
 function ArchiveCard({ detail }: { detail: Detail }) {
   const [tab, setTab] = useState<'details' | 'source'>('details')
+  const { profile } = useAuth()
   const accessories = detail.accessories
   const onlyZeros = accessories.length > 0 && accessories.every(a =>
     a.quantity != null && a.quantity.trim() !== '' && Number(a.quantity) === 0 &&
@@ -143,17 +204,14 @@ function ArchiveCard({ detail }: { detail: Detail }) {
                   <dt className="text-slate-600">{label}</dt><dd className={style}>{sourceMoney(amount, missing)}</dd></div>)}
             </dl>
           </section>
+          {!detail.order_id && profile?.role === 'admin' && <DraftPreview detail={detail} />}
           {detail.order_id && <Link className="btn-ghost w-full" to={'/orders/' + detail.order_id}>
             פתח הזמנה פעילה · KAIRI {detail.order_number ?? 'טיוטה'}</Link>}
         </div>
       </div>
     </div>
     <div hidden={tab !== 'source'} className="space-y-3 [overflow-wrap:anywhere]">
-      {detail.flags.length > 0 && <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
-        <h2 className="flex items-center gap-2 text-sm font-bold"><TriangleAlert size={16} aria-hidden="true" />לבירור במקור</h2>
-        <ul className="mt-2 list-inside list-disc space-y-1 text-sm">{detail.flags.map(f=><li key={f}>{flagLabels[f] ?? f}</li>)}</ul>
-      </section>}
-      <div className="card p-4"><ArchiveSourceFiles files={detail.documents} /></div>
+      <SourceData detail={detail} />
     </div>
   </div>
 }
@@ -169,7 +227,7 @@ function ArchiveReader({ number }: { number: string }) {
         const { data: row, error } = await supabase.rpc('lookup_tofsy_order', { p_external_id: number, p_details: true })
         if (!active) return
         if (error) throw error
-        if (!row?.archived) { setStatus('missing'); return }
+        if (!row?.archived || row.external_id !== number) { setStatus('missing'); return }
         setData(row); setStatus('ready')
       } catch { if (active) setStatus('error') }
     }
@@ -190,8 +248,8 @@ export default function ArchiveOrderPage() {
   const allowed = session?.user.id === profile?.id && profile?.is_active &&
     (profile.role === 'admin' || profile.role === 'office') && /^[0-9]{1,64}$/.test(externalId)
   return <div className="pb-10">
-    <Link to="/orders" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-brand">
-      <ArrowRight size={16} aria-hidden="true" />חזרה להזמנות</Link>
+    <Link to="/orders?scope=archive" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-brand">
+      <ArrowRight size={16} aria-hidden="true" />חזרה לארכיון</Link>
     {allowed ? <ArchiveReader key={profile.id + ':' + externalId} number={externalId} />
       : <p className="card p-4">הכרטיס אינו זמין בחשבון הזה.</p>}
   </div>

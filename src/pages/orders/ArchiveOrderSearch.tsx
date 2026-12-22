@@ -29,7 +29,7 @@ export default function ArchiveOrderSearch({ value, onChange }: { value: string;
       const { data, error } = await supabase.rpc('lookup_tofsy_order', { p_external_id: query, p_details: false })
       if (current !== sequence.current) return
       if (error) throw error
-      if (!data) { setResult({ state: 'missing' }); return }
+      if (!data || data.external_id !== query || (!data.archived && !data.order_id)) { setResult({ state: 'missing' }); return }
       setResult({ state: 'found', summary: data })
     } catch {
       if (current !== sequence.current) return
@@ -41,8 +41,8 @@ export default function ArchiveOrderSearch({ value, onChange }: { value: string;
 
   return <div className="mb-4">
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-      <input type="search" className="input flex-1 min-w-40" aria-label="חיפוש הזמנות"
-        placeholder="חיפוש לפי שם לקוח, טלפון או מספר..." value={value} onChange={e => edit(e.target.value)} />
+      <input type="search" className="input flex-1 min-w-40" aria-label="מספר TOFSY בארכיון" inputMode="numeric"
+        placeholder="מספר TOFSY מדויק" value={value} onChange={e => edit(e.target.value)} />
       <button type="submit" disabled={!valid || result.state === 'loading'} className="btn-primary"><Search size={16} aria-hidden="true" />חפש מספר TOFSY</button>
     </form>
     <div role="status" aria-live="polite" className="text-sm">
@@ -51,6 +51,7 @@ export default function ArchiveOrderSearch({ value, onChange }: { value: string;
       {result.state === 'error' && 'החיפוש לא הושלם. אפשר ללחוץ שוב על חפש מספר TOFSY.'}
     </div>
     {result.state === 'found' && <section className="card mt-3 border-s-4 border-s-brand p-4 sm:max-w-md" aria-label="תוצאת חיפוש TOFSY">
+      {!result.summary.archived && <p className="mb-2 text-sm text-slate-600">המספר מקושר להזמנה פעילה בלבד.</p>}
       <ArchiveOrderHeader order={result.summary} compact />
       <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
         {result.summary.archived && <Link className="btn-primary" to={'/orders/archive/' + result.summary.external_id}>

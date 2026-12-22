@@ -1,3 +1,4 @@
+import { OrderNumbers } from './TofsyIdentity'
 import { useNavigate } from 'react-router-dom'
 import { ArrowUp, ArrowDown } from 'lucide-react'
 import OrderActions, { ActionOrder } from './OrderActions'
@@ -8,6 +9,7 @@ import {
 type SortKey = 'order_number' | 'customer' | 'created_at' | 'total' | 'status'
 
 interface Props {
+  sourceNumbers: ReadonlyMap<string, string>
   orders: (ActionOrder & { created_at: string })[]
   sortKey: SortKey
   sortAsc: boolean
@@ -18,7 +20,7 @@ interface Props {
 }
 
 export default function OrderTableView({
-  orders, sortKey, sortAsc, onSort, onPayment, onItemStatus, onAdvance,
+  orders, sourceNumbers, sortKey, sortAsc, onSort, onPayment, onItemStatus, onAdvance,
 }: Props) {
   const navigate = useNavigate()
 
@@ -58,10 +60,10 @@ export default function OrderTableView({
 
             return (
               <tr key={o.id} className="hover:bg-slate-50">
-                <td className="px-2 py-2 font-mono text-xs text-slate-500 whitespace-nowrap
+                <td className="px-2 py-2 text-xs text-slate-600 min-w-32
                                cursor-pointer"
                     onClick={() => navigate(`/orders/${o.id}`)}>
-                  {o.order_number ?? '—'}
+                  <OrderNumbers local={o.order_number} source={sourceNumbers.get(o.id)} />
                 </td>
 
                 <td className="px-2 py-2 cursor-pointer"

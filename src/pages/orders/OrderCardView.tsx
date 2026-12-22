@@ -1,3 +1,4 @@
+import { OrderNumbers } from './TofsyIdentity'
 import { Link } from 'react-router-dom'
 import { TriangleAlert } from 'lucide-react'
 import OrderActions, { ActionOrder } from './OrderActions'
@@ -6,13 +7,14 @@ import {
 } from '../../lib/statusHelpers'
 
 interface Props {
+  sourceNumbers: ReadonlyMap<string, string>
   orders: (ActionOrder & { created_at: string })[]
   onPayment: (o: ActionOrder) => void
   onItemStatus: (o: ActionOrder) => void
   onAdvance: (o: ActionOrder) => void
 }
 
-export default function OrderCardView({ orders, onPayment, onItemStatus, onAdvance }: Props) {
+export default function OrderCardView({ orders, sourceNumbers, onPayment, onItemStatus, onAdvance }: Props) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
       {orders.map(o => {
@@ -23,22 +25,18 @@ export default function OrderCardView({ orders, onPayment, onItemStatus, onAdvan
         return (
           <div key={o.id} className="card p-4">
             <Link to={`/orders/${o.id}`} className="block">
-              <div className="flex items-start justify-between gap-2">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <OrderNumbers local={o.order_number} source={sourceNumbers.get(o.id)} />
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ORDER_STATUS_COLORS[o.status] ?? 'bg-slate-100'}`}>
+                  {ORDER_STATUS_LABELS[o.status] ?? o.status}
+                </span>
+              </div>
+              <div className="[overflow-wrap:anywhere]">
                 <div>
                   <div className="font-bold text-base">{o.customer_name_snapshot}</div>
                   <div className="text-sm text-slate-500">{o.phone_snapshot}</div>
                   {o.profiles?.full_name && (
                     <div className="text-xs text-slate-400">סוכן: {o.profiles.full_name}</div>
-                  )}
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                    ORDER_STATUS_COLORS[o.status] ?? 'bg-slate-100'
-                  }`}>
-                    {ORDER_STATUS_LABELS[o.status] ?? o.status}
-                  </span>
-                  {o.order_number && (
-                    <span className="text-xs text-slate-400">#{o.order_number}</span>
                   )}
                 </div>
               </div>
@@ -66,7 +64,7 @@ export default function OrderCardView({ orders, onPayment, onItemStatus, onAdvan
                 </div>
               )}
 
-              <div className="flex gap-4 mt-3 text-sm">
+              <div className="flex flex-wrap gap-4 mt-3 text-sm">
                 <div>
                   <span className="text-slate-500">סה״כ: </span>
                   <span className="font-semibold">{fmt(o.final_total)}</span>
