@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { FileText } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 
 export interface SourceFile {
@@ -94,15 +95,15 @@ export default function ArchiveSourceFiles({ files }: { files: SourceFile[] }) {
   }
 
   const sets = printableSets(files)
-  return <section className="mt-4" aria-label="מסמכי מקור">
-    <h4 className="font-semibold">מסמכי מקור</h4>
+  return <section aria-label="מסמכי מקור">
+    <h2 className="mb-3 flex items-center gap-2 font-bold"><FileText size={17} aria-hidden="true" />מסמכי מקור</h2>
     {files.length === 0 && <p className="text-sm text-slate-600">אין מסמך מקור זמין לצפייה.</p>}
-    {files.map(f => <button key={f.id} type="button" className="btn-outline m-1" disabled={busy}
+    {files.map(f => <button key={f.id} type="button" className="btn-ghost m-1" disabled={busy}
       onClick={() => openFiles([f], false)}>
       {f.mime === 'application/pdf' ? 'פתח PDF' : 'פתח צילום ' + (f.position ?? '')}
       {!sets.some(set => set.includes(f)) && ' · שלמות המקור לא אומתה'}
     </button>)}
-    {sets.map((set, i) => <button type="button" key={set[0].id} disabled={busy} className="btn-outline m-1"
+    {sets.map((set, i) => <button type="button" key={set[0].id} disabled={busy} className="btn-ghost m-1"
       onClick={() => openFiles(set, true)}>הדפס ישן{sets.length > 1 ? ' · ' + (i + 1) : ''}</button>)}
     {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
   </section>
