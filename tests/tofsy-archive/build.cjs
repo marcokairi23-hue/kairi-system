@@ -1,7 +1,7 @@
 const fs=require('fs'),ts=require('typescript'),postcss=require('postcss'),tw=require('tailwindcss'),assert=require('node:assert/strict')
 const read=p=>fs.readFileSync(p.startsWith('node_modules/')?'../../'+p:p,'utf8')
 async function main(){
- const files=['statusHelpers','TofsyIdentity','OrderCardView','OrderTableView','ArchiveOrderHeader','ArchiveSourceFiles','ArchiveOrderSearch','DraftPreview','ArchiveOrderPage','OrdersList','OrderDetail']
+ const files=['statusHelpers','TofsyIdentity','OrderCardView','OrderTableView','ArchiveOrderHeader','ArchiveSourceFiles','ArchiveOrderSearch','ArchiveOrderPage','OrdersList','OrderDetail']
  const src=files.map(f=>read(f==='statusHelpers'?'../../src/lib/statusHelpers.ts':'../../src/pages/orders/'+f+'.tsx'))
  const root='mx-auto w-full max-w-2xl md:max-w-3xl lg:max-w-4xl xl:max-w-5xl px-4 py-5'
  const styles=await postcss([tw({content:[{raw:src.join(' ')+' '+root,extension:'tsx'}],theme:{extend:{colors:{brand:{DEFAULT:'#1F6E6B',dark:'#14504E',light:'#E6F2F1'},block:{customer:'#2743C7',curtains:'#7C3AED',shading:'#EA8C1F',payment:'#1E9E4C'}},fontFamily:{sans:['Heebo','system-ui','sans-serif']}}}})]).process(read('../../src/index.css'),{from:undefined})

@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowRight, ChevronDown, Layers, MapPin, Package, Phone, Ruler, TriangleAlert, Wallet } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
-import DraftPreview from './DraftPreview'
 import ArchiveSourceFiles, { type SourceFile } from './ArchiveSourceFiles'
 import ArchiveOrderHeader, { type Summary } from './ArchiveOrderHeader'
 
@@ -151,7 +150,6 @@ function SourceData({ detail }: { detail: Detail }) {
 
 function ArchiveCard({ detail }: { detail: Detail }) {
   const [tab, setTab] = useState<'details' | 'source'>('details')
-  const { profile } = useAuth()
   const accessories = detail.accessories
   const onlyZeros = accessories.length > 0 && accessories.every(a =>
     a.quantity != null && a.quantity.trim() !== '' && Number(a.quantity) === 0 &&
@@ -204,7 +202,6 @@ function ArchiveCard({ detail }: { detail: Detail }) {
                   <dt className="text-slate-600">{label}</dt><dd className={style}>{sourceMoney(amount, missing)}</dd></div>)}
             </dl>
           </section>
-          {!detail.order_id && profile?.role === 'admin' && <DraftPreview detail={detail} />}
           {detail.order_id && <Link className="btn-ghost w-full" to={'/orders/' + detail.order_id}>
             פתח הזמנה פעילה · KAIRI {detail.order_number ?? 'טיוטה'}</Link>}
         </div>
