@@ -9,6 +9,7 @@ import FabricsList from './pages/fabrics/FabricsList'
 import FabricForm from './pages/fabrics/FabricForm'
 import OrdersList from './pages/orders/OrdersList'
 import NewOrder from './pages/orders/NewOrder'
+import ArchiveOrderPage from './pages/orders/ArchiveOrderPage'
 import OrderDetail from './pages/orders/OrderDetail'
 import EditOrder from './pages/orders/EditOrder'
 import ItemsList from './pages/items/ItemsList'
@@ -49,6 +50,7 @@ export default function App() {
         <Route path="/fabrics/:id" element={<FeatureRoute featureKey="fabrics"><FabricForm /></FeatureRoute>} />
         <Route path="/orders" element={<FeatureRoute featureKey="orders"><OrdersList /></FeatureRoute>} />
         <Route path="/orders/new" element={<FeatureRoute featureKey="newOrder"><NewOrder /></FeatureRoute>} />
+        <Route path="/orders/archive/:externalId" element={<FeatureRoute featureKey="orders"><FeatureRoute featureKey="orderDetail"><ArchiveOrderPage /></FeatureRoute></FeatureRoute>} />
         <Route path="/orders/:id" element={<FeatureRoute featureKey="orderDetail"><OrderDetail /></FeatureRoute>} />
         <Route path="/orders/:id/edit" element={<FeatureRoute featureKey="orderDetail"><EditOrder /></FeatureRoute>} />
         <Route path="/items" element={<FeatureRoute featureKey="items"><ItemsList /></FeatureRoute>} />

@@ -1,3 +1,4 @@
+import { OrderNumbers, useTofsyNumbers } from './TofsyIdentity'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Printer, Wrench, MessageCircle, Pencil, CircleCheck, Square, PenLine, TriangleAlert, FileText, FileCheck, Send, Mail } from 'lucide-react'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -95,6 +96,7 @@ export default function OrderDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [order, setOrder] = useState<Order | null>(null)
+  const identity = useTofsyNumbers(order && order.id === id ? [order.id] : [])
   const [pdfDisplayVersion, setPdfDisplayVersion] = useState(Date.now())
   const [loading, setLoading] = useState(true)
   const [workPrintOpen, setWorkPrintOpen] = useState(false)
@@ -344,11 +346,12 @@ export default function OrderDetail() {
             <ArrowLeft size={16} className="inline-block me-1" aria-hidden="true" /> חזרה
           </button>
           <h1 className="text-xl font-bold flex items-center gap-2 flex-wrap">
-            הזמנה #{orderNum}
+            הזמנה <OrderNumbers local={order.order_number} source={identity.numbers.get(order.id)} />
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ORDER_STATUS_COLORS[order.status] ?? 'bg-slate-100'}`}>
               {ORDER_STATUS_LABELS[order.status] ?? order.status}
             </span>
           </h1>
+          {identity.warning}
           <div className="text-sm text-slate-500">
             {new Date(order.created_at).toLocaleDateString('he-IL')} | {order.profiles?.full_name}
           </div>
@@ -724,7 +727,7 @@ export default function OrderDetail() {
         <div className="space-y-2 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">סה״כ פריטים</span><span>{fmt(order.items_total)}</span></div>
           {(order.discount == null || order.discount > 0) && <div className="flex justify-between text-slate-500"><span>הנחה</span><span>{order.discount == null ? fmt(null) : `− ${fmt(order.discount)}`}</span></div>}
-          {(order.installation_fee == null || order.installation_fee > 0) && <div className="flex justify-between text-slate-400 text-xs"><span>התקנה (בנפרד)</span><span>{fmt(order.installation_fee)}</span></div>}
+          {(identity.numbers.has(order.id) || order.installation_fee == null || order.installation_fee > 0) && <div className="flex justify-between text-slate-400 text-xs"><span>התקנה (בנפרד)</span><span>{fmt(order.installation_fee)}</span></div>}
           <div className="flex justify-between font-bold text-base border-t pt-2"><span>סה״כ לתשלום</span><span>{fmt(order.final_total)}</span></div>
           <div className="flex justify-between"><span>מקדמה לתשלום</span><span>₪{Number(order.deposit_requested ?? 0).toLocaleString()}</span></div>
           <div className="flex justify-between"><span>מסלול תשלום</span><span>{{ cash: 'מזומן', check: 'צ׳ק', credit_card: 'אשראי', bank_transfer: 'העברה בנקאית', quote: 'הצעת מחיר' }[order.payment_route ?? ''] ?? 'לא צוין'}</span></div>
@@ -732,7 +735,10 @@ export default function OrderDetail() {
           {order.payment_approved === true && order.payment_approved_by && <div className="flex justify-between"><span>מאשר התשלום</span><span>{approverName ?? order.payment_approved_by}</span></div>}
           {order.payment_approved === true && order.payment_approved_at && <div className="flex justify-between"><span>מועד אישור</span><span>{new Date(order.payment_approved_at).toLocaleString('he-IL')}</span></div>}
           {paid > 0 && <div className="flex justify-between text-green-700"><span>שולם</span><span>₪{paid.toLocaleString()}</span></div>}
-          <div className="flex justify-between text-amber-700 font-semibold"><span>יתרה לתשלום</span><span>{fmt(remaining)}</span></div>
+          <div className="flex justify-between text-amber-700 font-semibold"><span>{identity.numbers.has(order.id) ? 'יתרה לפי תקבולי KAIRI' : 'יתרה לתשלום'}</span><span>{fmt(remaining)}</span></div>
+          {identity.numbers.has(order.id) && (
+            <p className="text-xs text-slate-600">תשלומים שדווחו ב־TOFSY אינם נרשמים אוטומטית ב־KAIRI. לפני גבייה יש לבדוק את התשלומים במקור.</p>
+          )}
         </div>
       </div>
 

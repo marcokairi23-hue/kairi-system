@@ -1,3 +1,4 @@
+import { useTofsyNumbers } from './TofsyIdentity'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LayoutGrid, List } from 'lucide-react'
@@ -54,7 +55,10 @@ export default function OrdersList() {
   const canSearchArchive = session?.user.id === profile?.id && profile?.is_active && canOpenDetails &&
     (profile.role === 'admin' || profile.role === 'office')
   const [searchParams, setSearchParams] = useSearchParams()
+  const archive = canSearchArchive && searchParams.get('scope') === 'archive'
+  const [archiveQuery, setArchiveQuery] = useState('')
   const [orders, setOrders] = useState<Order[]>([])
+  const identity = useTofsyNumbers(archive ? [] : orders.map(o => o.id))
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
 
@@ -254,6 +258,8 @@ export default function OrdersList() {
 
   const filtered = useMemo(() => {
     const tab = TABS.find(t => t.key === activeTab)!
+    const q = search.trim().toLowerCase()
+    const exact = (o: Order) => String(o.order_number ?? '') === q || identity.numbers.get(o.id) === q
     let list = orders.filter(o => {
       if (tab.key === 'balance' && !hasOpenBalance(o)) return false
       if (tab.key !== 'balance' && tab.statuses.length && !tab.statuses.includes(o.status)) return false
@@ -261,9 +267,9 @@ export default function OrdersList() {
       if (paymentFilter && paymentStatusOf(o) !== paymentFilter) return false
       if (dateFrom && o.created_at < dateFrom) return false
       if (dateTo && o.created_at > dateTo + 'T23:59:59') return false
-      if (search) {
-        const q = search.toLowerCase()
+      if (q) {
         return (
+          exact(o) ||
           o.customer_name_snapshot?.toLowerCase().includes(q) ||
           o.phone_snapshot?.includes(q) ||
           String(o.order_number ?? '').includes(q)
@@ -271,6 +277,9 @@ export default function OrdersList() {
       }
       return true
     })
+
+    // Keep both real orders on a collision. A phone substring is not an ID match.
+    if (/^[0-9]+$/.test(q) && list.some(exact)) list = list.filter(exact)
 
     if (view === 'table') {
       list = [...list].sort((a, b) => {
@@ -294,10 +303,24 @@ export default function OrdersList() {
     }
 
     return list
-  }, [orders, activeTab, agentFilter, paymentFilter, dateFrom, dateTo, search, sortKey, sortAsc, view])
+  }, [orders, identity.numbers, activeTab, agentFilter, paymentFilter, dateFrom, dateTo, search, sortKey, sortAsc, view])
 
   return (
     <div>
+      {canSearchArchive && <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-white p-1" role="group" aria-label="בחירת מאגר">
+        {(['active', 'archive'] as const).map(scope => {
+          const selected = (scope === 'archive') === archive
+          return <button key={scope} type="button" aria-pressed={selected}
+            onClick={() => updateParam('scope', scope === 'archive' ? 'archive' : '')}
+            className={`rounded-md px-4 py-2 text-sm font-semibold ${selected ? 'bg-brand text-white' : 'text-slate-600'}`}>
+            {scope === 'archive' ? 'ארכיון' : 'הזמנות פעילות'}
+          </button>
+        })}
+      </div>}
+      {archive ? <>
+        <h1 className="mb-3 text-xl font-bold">ארכיון TOFSY</h1>
+        <ArchiveOrderSearch key={session?.user.id} value={archiveQuery} onChange={setArchiveQuery} />
+      </> : <>
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold">הזמנות</h1>
         <div className="flex items-center gap-2">
@@ -315,12 +338,12 @@ export default function OrdersList() {
         </div>
       </div>
 
-      {canSearchArchive ? <ArchiveOrderSearch key={session?.user.id} value={search} onChange={setSearch} /> : (
-        <input className="input mb-4"
-               placeholder="חיפוש לפי שם לקוח, טלפון או מספר..."
-               value={search} onChange={e => setSearch(e.target.value)} />
-      )}
+      <input type="search" className="input mb-4" aria-label="חיפוש בהזמנות פעילות"
+             placeholder="לקוח, טלפון, מספר KAIRI או TOFSY"
+             value={search} onChange={e => setSearch(e.target.value)} />
 
+      {identity.warning}
+      {search.trim() && identity.loading && <p role="status" className="text-sm text-slate-500">בודק מספרי מקור…</p>}
       {/* 3 כרטיסיות ראשיות: הכל / יתרה פתוחה / הצעות מחיר */}
       <div className="grid grid-cols-3 gap-2 mb-3">
         <button onClick={() => setActiveTab('all')}
@@ -336,7 +359,7 @@ export default function OrdersList() {
                   activeTab === 'balance' ? 'ring-2 ring-brand' : 'hover:shadow-md'
                 }`}>
           <div className="text-xs font-bold text-slate-500 mb-1">יתרה פתוחה</div>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-1 [overflow-wrap:anywhere]">
             <span className="text-lg font-bold text-amber-700">{fmt(openBalanceTotal)}</span>
             <span className="text-xs text-slate-400">{balanceOrders.length}</span>
           </div>
@@ -378,7 +401,7 @@ export default function OrdersList() {
 
       <div className="flex flex-wrap items-center gap-2 mb-4">
         {agentOptions.length > 1 && (
-          <select className="input w-auto" value={agentFilter}
+          <select className="input w-auto max-w-full" value={agentFilter}
                   onChange={e => updateParam('agent', e.target.value)}>
             <option value="">כל הסוכנים</option>
             {agentOptions.map(a => (
@@ -387,7 +410,7 @@ export default function OrdersList() {
           </select>
         )}
 
-        <select className="input w-auto" value={paymentFilter}
+        <select className="input w-auto max-w-full" value={paymentFilter}
                 onChange={e => updateParam('payment', e.target.value)}>
           <option value="">כל מצבי התשלום</option>
           <option value="paid">שולם</option>
@@ -396,10 +419,10 @@ export default function OrdersList() {
           <option value="unpaid">לא שולם</option>
         </select>
 
-        <input type="date" className="input w-auto" value={dateFrom}
+        <input type="date" className="input w-auto max-w-full" value={dateFrom}
                onChange={e => updateParam('from', e.target.value)} />
         <span className="text-slate-400 text-sm">עד</span>
-        <input type="date" className="input w-auto" value={dateTo}
+        <input type="date" className="input w-auto max-w-full" value={dateTo}
                onChange={e => updateParam('to', e.target.value)} />
 
         {(agentFilter || paymentFilter || dateFrom || dateTo) && (
@@ -409,7 +432,7 @@ export default function OrdersList() {
 
       {loading && <div className="text-slate-500">טוען הזמנות...</div>}
 
-      {!loading && filtered.length === 0 && (
+      {!loading && !identity.loading && filtered.length === 0 && (
         <div className="card p-8 text-center text-slate-400">
           {orders.length === 0
             ? 'אין עדיין הזמנות. צרו הזמנה ראשונה!'
@@ -419,18 +442,20 @@ export default function OrdersList() {
 
       {!loading && filtered.length > 0 && (
         view === 'cards' ? (
-          <OrderCardView orders={filtered}
+          <OrderCardView orders={filtered} sourceNumbers={identity.numbers}
                          onPayment={setPaymentOrder}
                          onItemStatus={setItemsOrder}
                          onAdvance={handleAdvance} />
         ) : (
-          <OrderTableView orders={filtered}
+          <OrderTableView orders={filtered} sourceNumbers={identity.numbers}
                           sortKey={sortKey} sortAsc={sortAsc} onSort={onSort}
                           onPayment={setPaymentOrder}
                           onItemStatus={setItemsOrder}
                           onAdvance={handleAdvance} />
         )
       )}
+
+      </>}
 
       {/* מודל תשלום */}
       {paymentOrder && paymentOrder.final_total != null && (
